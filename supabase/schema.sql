@@ -68,8 +68,6 @@ create table leads (
       'no_interesado_por_ahora',
       'opt_out'
     )),
-  modo text not null default 'bot'
-    check (modo in ('bot', 'manual')),
   opt_out boolean not null default false,
   resumen_conversacion text,
   creado_en timestamptz not null default now(),

@@ -39,10 +39,12 @@ Leyenda de estado: 🟢 hecho · 🟡 en progreso · ⚪ pendiente · 🔵 requi
 | F12 | Botón "lanzar campaña" (simulado: cambia estados en BD) | 🟢 |
 | F13 | Pausar / finalizar campaña | 🟢 |
 | F14 | Tabla de leads con filtros (estado, campaña) y búsqueda | 🟢 |
-| F15 | Vista de detalle de lead: historial de mensajes tipo chat + realtime | ⚪ |
-| F16 | Toggle modo `bot`/`manual` + envío de mensaje manual (insert en `mensajes`) | ⚪ |
+| F15 | Vista de detalle de lead: historial de mensajes tipo chat + realtime (solo lectura, sin toma de control) | ⚪ |
+| F16 | ~~Toggle modo `bot`/`manual` + envío de mensaje manual~~ | ⚪ descartado — el chatbot siempre maneja la conversación, no existe modo manual |
 | F17 | Sincronización opt-out (`opt_out` + `estado` juntos) | ⚪ |
 | F18 | Conectar repo a Vercel, configurar env vars, deploy | ⚪ |
+| F19 | Cargar leads por Excel a una campaña existente desde la página de Leads | 🟢 |
+| F20 | Filtros de fecha en Leads (creación del lead, subida de campaña, fecha de cita) | 🟢 |
 
 ## 3. Integraciones (App web ↔ Chatbot vía Supabase)
 
@@ -51,12 +53,17 @@ Leyenda de estado: 🟢 hecho · 🟡 en progreso · ⚪ pendiente · 🔵 requi
 | I1 | Documento de contrato de integración para el equipo del bot | 🟢 [docs/integracion-chatbot.md](docs/integracion-chatbot.md) |
 | I2 | Coordinar columna `leads.telegram_chat_id` cuando el equipo del bot defina la vinculación lead↔chat | ⚪ (bloqueado por equipo del bot) |
 | I3 | Prueba end-to-end: simular al bot (insertar mensajes/estados vía SQL) contra la app real y validar realtime | ⚪ |
-| I4 | (Post-demo) Reemplazar escrituras directas de "lanzar campaña" / "enviar mensaje manual" por llamadas a Edge Functions → servicio del bot | ⚪ fuera de alcance por ahora |
+| I4 | (Post-demo) Reemplazar escritura directa de "lanzar campaña" por llamada a Edge Function → servicio del bot | ⚪ fuera de alcance por ahora |
 
 ---
 
 ## Notas de estado (actualizar en cada sesión)
 
+- **2026-07-26**: F16 descartado, F19 y F20 completados. Cambio de alcance del usuario: **ya no existe modo manual** — el chatbot siempre maneja la conversación completa, incluido el agendamiento de la cita. Se eliminó `modo` de `supabase/schema.sql`, `supabase/seed.sql`, `lib/database.types.ts` (`ModoLead`, `Row`, `Insert`), `components/leads-table.tsx` (columna Modo + badge Bot/Manual), `app/(dashboard)/leads/page.tsx` (select) y `components/nueva-campana-dialog.tsx` (insert). Actualizados `docs/integracion-chatbot.md` (contrato con el equipo del bot) y `CLAUDE.md`.
+  - **Pendiente de acción del usuario**: correr `ALTER TABLE leads DROP COLUMN modo;` en el SQL Editor de Supabase — la columna sigue existiendo en la BD real (con default `'bot'`), así que el código ya funciona sin tocarla, pero conviene dropearla para que el esquema quede limpio. Ya no es urgente (verificado que los inserts funcionan bien con la columna presente pero ignorada).
+  - **F19 — Cargar leads por Excel en la página de Leads**: nuevo `components/cargar-leads-dialog.tsx`, botón "Cargar leads" en el header de `/leads`. A diferencia de "Nueva campaña", solo permite elegir una campaña **existente** (excluye `finalizada` del picker) y valida duplicados contra la BD además de contra el archivo (`lib/parse-leads-excel.ts` ahora acepta `existingPhones?: string[]`, motivo distinto: "Ya existe en esta campaña"). Solo inserta filas `estado === "ok"` (a diferencia de "Nueva campaña", que sí inserta duplicados-en-archivo — comportamiento existente sin tocar).
+  - **F20 — Filtros de fecha en Leads**: un solo Select (`campoFecha`: fecha de creación del lead / fecha de subida de la campaña / fecha de la cita) + rango Desde/Hasta compartido, en vez de 3 rangos independientes (decisión del usuario). Las 3 fechas se leen de columnas ya existentes (`leads.creado_en`, `campanas.creado_en`, `citas.fecha_hora` vía join en `leads/page.tsx`), sin denormalizar. Columna "Cita" nueva en la tabla (ocupa el espacio que dejó "Modo"); fecha de campaña se muestra como subtexto bajo el nombre de la campaña.
+  - Verificado en el navegador: build de producción limpio (sin warnings); filtro de fecha por "Fecha de la cita" con rango 26-28/jul da exactamente los 2 leads con cita agendada; "Cargar leads" detecta y excluye correctamente duplicados dentro del archivo y duplicados ya existentes en la campaña (probado subiendo el mismo archivo dos veces), inserta solo los válidos y el conteo se refleja sin recargar; "Nueva campaña" sigue creando campaña + leads correctamente sin `modo`; sin scroll horizontal en móvil (375px); datos de prueba borrados al terminar.
 - **2026-07-25**: F14 completado — tabla de leads con filtros y búsqueda. `app/(dashboard)/leads/page.tsx` ahora hace fetch server-side de todos los leads + campañas (para el mapa id→nombre) y pasa todo a `components/leads-table.tsx` (client). Filtros combinables (AND): búsqueda por texto (nombre/empresa/teléfono, case-insensitive) + Select de estado (`ESTADO_ORDER`/`ESTADO_CONFIG` de `lib/estado-config.ts`, reusado del dashboard) + Select de campaña (mismo patrón `items={Record}` de `dashboard-metrics.tsx`). Columna nueva "Modo" con badge Bot/Manual (íconos `Bot`/`UserRound` de lucide). Estado vacío distinto para "sin leads todavía" (EmptyState de siempre) vs "0 resultados con estos filtros". Sin realtime en esta fase (no lo pide F14; queda para F15 si aplica ahí). Sin link a detalle de lead todavía (F15 no existe aún, evitar rutas muertas).
   - Verificado en el navegador: 15/15 leads cargan con datos reales del seed, búsqueda por texto funciona, filtro de estado solo funciona, combinación estado+campaña funciona (probado con "Cita agendada" + "Campana Referidos" → 1 resultado exacto), responsive en móvil (375px) sin scroll horizontal de página. `npm run build` limpio con el dev server detenido.
 - **2026-07-25**: F13 completado — pausar/finalizar campaña. Nuevo: `components/campana-acciones.tsx`, usado junto a `LanzarCampanaButton` en la columna "Acciones" de `campanas/page.tsx` (borrador → Lanzar; activa → Pausar/Finalizar; pausada → Reanudar/Finalizar; finalizada → sin acciones, estado terminal). "Pausar"/"Reanudar" son directos (reversibles, sin diálogo); "Finalizar" pide confirmación en un `Dialog` porque no tiene vuelta atrás. Solo toca `campanas.estado` — no cambia leads (igual que "Lanzar", simulado). Verificado en el navegador: pausar, reanudar y finalizar funcionan y actualizan el badge/botones sin recargar; `npm run build` limpio con el dev server detenido. Dato de prueba revertido a `activa` después (estado original del seed) usando el propio cliente de Supabase del navegador (mismo mecanismo que ya usa la app, sin tocar credenciales manualmente).

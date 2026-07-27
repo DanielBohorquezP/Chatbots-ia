@@ -9,8 +9,6 @@ export type EstadoLead =
   | "no_interesado_por_ahora"
   | "opt_out";
 
-export type ModoLead = "bot" | "manual";
-
 export type RemitenteMensaje = "bot" | "lead" | "agente";
 
 export type EstadoCita = "agendada" | "cancelada" | "completada";
@@ -76,7 +74,6 @@ export interface Database {
           empresa: string | null;
           telefono: string;
           estado: EstadoLead;
-          modo: ModoLead;
           opt_out: boolean;
           resumen_conversacion: string | null;
           creado_en: string;
@@ -89,7 +86,6 @@ export interface Database {
           empresa?: string | null;
           telefono: string;
           estado?: EstadoLead;
-          modo?: ModoLead;
           opt_out?: boolean;
           resumen_conversacion?: string | null;
           creado_en?: string;

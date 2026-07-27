@@ -13,7 +13,7 @@ El equipo comercial de DQC SAS usa el dashboard para:
 - Crear campañas cargando leads desde un archivo Excel.
 - Ver métricas en tiempo real (cuántos leads en cada estado).
 - Filtrar y buscar leads.
-- Ver el historial de conversación de cada lead (la lleva el chatbot) y, si es necesario, **tomar control manual** de la conversación.
+- Ver el historial de conversación de cada lead (la lleva siempre el chatbot, de principio a fin, incluido el agendamiento de la cita — no hay modo manual).
 
 El chatbot (Telegram, por otro equipo) conversa con los leads, actualiza sus estados y agenda citas vía Calendly — todo escribiendo directamente en Supabase.
 
@@ -61,7 +61,7 @@ Fuente de verdad: [supabase/schema.sql](supabase/schema.sql). Resumen:
 |---|---|
 | `profiles` | Extiende `auth.users` con nombre/rol del comercial. Se crea sola vía trigger al registrarse. |
 | `campanas` | Agrupa leads contactados con el mismo mensaje inicial. `estado`: `borrador`, `activa`, `pausada`, `finalizada`. |
-| `leads` | Núcleo del sistema — una persona/empresa contactada. `estado` va desde `sin_contactar` hasta `cita_agendada`, `no_interesado_por_ahora` u `opt_out`. `modo` (`bot`/`manual`) decide quién responde. |
+| `leads` | Núcleo del sistema — una persona/empresa contactada. `estado` va desde `sin_contactar` hasta `cita_agendada`, `no_interesado_por_ahora` u `opt_out`. Siempre responde el chatbot, no hay modo manual. |
 | `mensajes` | Historial de conversación de cada lead (`remitente`: `bot`, `lead` o `agente`). |
 | `citas` | Reuniones agendadas vía Calendly (un lead = una cita activa). |
 
@@ -70,9 +70,9 @@ Relaciones: una campaña tiene muchos leads; un lead tiene muchos mensajes y má
 ### Reglas de negocio clave
 
 1. **`leads.opt_out = true` es el candado duro**: si es `true`, no se le envía ningún mensaje más, sin importar `estado`. Cuando un lead pide no ser contactado, hay que actualizar `opt_out = true` **y** `estado = 'opt_out'` juntos — deben quedar sincronizados.
-2. **`leads.modo = 'manual'`** significa que un comercial tomó control desde la app web; el bot no debe responder mientras tanto.
+2. **No existe modo manual**: el chatbot siempre maneja la conversación completa, incluido el agendamiento de la cita. La app web nunca toma control ni envía mensajes en nombre de un comercial.
 3. **`leads.resumen_conversacion`** existe para que el chatbot no tenga que mandar todo el historial a GPT-5-mini en cada turno — usa el resumen + los últimos 6-8 mensajes (ventana deslizante). La app web no genera este resumen, solo lo puede mostrar de solo lectura.
-4. La carga de campaña espera un Excel con columnas `nombre`, `empresa`, `telefono` en la primera hoja.
+4. La carga de campaña espera un Excel con columnas `nombre`, `empresa`, `telefono` en la primera hoja. Los leads también se pueden cargar por Excel a una campaña existente desde la página de Leads.
 
 ### Seguridad (RLS)
 
@@ -97,7 +97,7 @@ Tipografía: **Plus Jakarta Sans** (`font-heading`, para títulos/nav/botones) +
 
 - **Telegram, no YCloud/WhatsApp**, para la primera versión del chatbot — por comodidad del equipo que lo construye.
 - **"Lanzar campaña" es simulado en este repo**: solo cambia `estado` en Supabase (`sin_contactar → contactado`). No hay envío real ni vinculación lead↔chat de Telegram todavía — eso lo define el equipo del bot cuando implemente el flujo (probablemente agregando `leads.telegram_chat_id`, ver [docs/integracion-chatbot.md](docs/integracion-chatbot.md)).
-- **Sin Edge Functions por ahora**: los botones "lanzar campaña" y "enviar mensaje manual" solo escriben en Supabase. La llamada real al servicio del chatbot se agrega cuando ese servicio exista (fuera de alcance de este repo por ahora).
+- **Sin Edge Functions por ahora**: el botón "lanzar campaña" solo escribe en Supabase. La llamada real al servicio del chatbot se agrega cuando ese servicio exista (fuera de alcance de este repo por ahora).
 - **Fuera de alcance para la demo**: multi-organización/roles avanzados, edición masiva de leads, reportes exportables.
 
 ## Estructura de carpetas

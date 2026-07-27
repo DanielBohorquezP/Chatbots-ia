@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, Bot, UserRound } from "lucide-react";
+import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -22,7 +21,7 @@ import {
 import { EstadoBadge } from "@/components/estado-badge";
 import { EmptyState } from "@/components/empty-state";
 import { ESTADO_CONFIG, ESTADO_ORDER } from "@/lib/estado-config";
-import type { Database } from "@/lib/database.types";
+import type { Database, EstadoCampana } from "@/lib/database.types";
 
 type LeadRow = Pick<
   Database["public"]["Tables"]["leads"]["Row"],
@@ -31,12 +30,23 @@ type LeadRow = Pick<
   | "empresa"
   | "telefono"
   | "estado"
-  | "modo"
   | "campana_id"
+  | "creado_en"
   | "actualizado_en"
->;
+> & { cita_fecha_hora: string | null };
 
-function formatFecha(fecha: string) {
+type CampanaRow = { id: string; nombre: string; creado_en: string; estado: EstadoCampana };
+
+type CampoFecha = "creado_lead" | "campana_creada" | "cita";
+
+const CAMPO_FECHA_LABELS: Record<CampoFecha, string> = {
+  creado_lead: "Fecha de creación del lead",
+  campana_creada: "Fecha de subida de la campaña",
+  cita: "Fecha de la cita",
+};
+
+function formatFecha(fecha: string | null) {
+  if (!fecha) return "—";
   return new Intl.DateTimeFormat("es-CO", {
     day: "2-digit",
     month: "short",
@@ -46,20 +56,49 @@ function formatFecha(fecha: string) {
   }).format(new Date(fecha));
 }
 
+function formatFechaCorta(fecha: string) {
+  return new Intl.DateTimeFormat("es-CO", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(fecha));
+}
+
+function inicioDelDia(fecha: string) {
+  const d = new Date(fecha + "T00:00:00");
+  return d.getTime();
+}
+
+function finDelDia(fecha: string) {
+  const d = new Date(fecha + "T23:59:59.999");
+  return d.getTime();
+}
+
 export function LeadsTable({
   leads,
   campanas,
 }: {
   leads: LeadRow[];
-  campanas: { id: string; nombre: string }[];
+  campanas: CampanaRow[];
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState<string>("todos");
   const [campanaFiltro, setCampanaFiltro] = useState<string>("todas");
+  const [campoFecha, setCampoFecha] = useState<CampoFecha>("creado_lead");
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
 
   const campanaPorId = useMemo(
-    () => new Map(campanas.map((c) => [c.id, c.nombre])),
+    () =>
+      new Map(
+        campanas.map((c) => [c.id, { nombre: c.nombre, creado_en: c.creado_en }])
+      ),
     [campanas]
+  );
+
+  const campoFechaSelectItems = useMemo<Record<string, string>>(
+    () => CAMPO_FECHA_LABELS,
+    []
   );
 
   const estadoSelectItems = useMemo(() => {
@@ -80,6 +119,8 @@ export function LeadsTable({
 
   const leadsFiltrados = useMemo(() => {
     const query = busqueda.trim().toLowerCase();
+    const desdeMs = fechaDesde ? inicioDelDia(fechaDesde) : null;
+    const hastaMs = fechaHasta ? finDelDia(fechaHasta) : null;
 
     return leads.filter((lead) => {
       if (estadoFiltro !== "todos" && lead.estado !== estadoFiltro) {
@@ -88,6 +129,21 @@ export function LeadsTable({
       if (campanaFiltro !== "todas" && lead.campana_id !== campanaFiltro) {
         return false;
       }
+
+      if (desdeMs !== null || hastaMs !== null) {
+        const valor =
+          campoFecha === "creado_lead"
+            ? lead.creado_en
+            : campoFecha === "campana_creada"
+              ? (campanaPorId.get(lead.campana_id)?.creado_en ?? null)
+              : lead.cita_fecha_hora;
+
+        if (!valor) return false;
+        const valorMs = new Date(valor).getTime();
+        if (desdeMs !== null && valorMs < desdeMs) return false;
+        if (hastaMs !== null && valorMs > hastaMs) return false;
+      }
+
       if (!query) return true;
 
       return (
@@ -96,7 +152,16 @@ export function LeadsTable({
         lead.telefono.toLowerCase().includes(query)
       );
     });
-  }, [leads, busqueda, estadoFiltro, campanaFiltro]);
+  }, [
+    leads,
+    busqueda,
+    estadoFiltro,
+    campanaFiltro,
+    campoFecha,
+    fechaDesde,
+    fechaHasta,
+    campanaPorId,
+  ]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -148,6 +213,56 @@ export function LeadsTable({
         </Select>
       </div>
 
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Select
+          items={campoFechaSelectItems}
+          value={campoFecha}
+          onValueChange={(v) => setCampoFecha((v as CampoFecha) ?? "creado_lead")}
+        >
+          <SelectTrigger className="w-full sm:w-64">
+            <SelectValue placeholder="Fecha de creación del lead" />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(CAMPO_FECHA_LABELS) as CampoFecha[]).map((campo) => (
+              <SelectItem key={campo} value={campo}>
+                {CAMPO_FECHA_LABELS[campo]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <div className="flex items-center gap-2">
+          <Input
+            type="date"
+            value={fechaDesde}
+            onChange={(e) => setFechaDesde(e.target.value)}
+            className="w-full sm:w-40"
+            aria-label="Desde"
+          />
+          <span className="text-sm text-muted-foreground">–</span>
+          <Input
+            type="date"
+            value={fechaHasta}
+            onChange={(e) => setFechaHasta(e.target.value)}
+            className="w-full sm:w-40"
+            aria-label="Hasta"
+          />
+        </div>
+
+        {(fechaDesde || fechaHasta) && (
+          <button
+            type="button"
+            onClick={() => {
+              setFechaDesde("");
+              setFechaHasta("");
+            }}
+            className="text-left text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:text-center"
+          >
+            Limpiar fechas
+          </button>
+        )}
+      </div>
+
       <p className="text-sm text-muted-foreground">
         {leadsFiltrados.length} de {leads.length}{" "}
         {leads.length === 1 ? "lead" : "leads"}
@@ -168,7 +283,7 @@ export function LeadsTable({
                 <TableHead>Teléfono</TableHead>
                 <TableHead>Campaña</TableHead>
                 <TableHead>Estado</TableHead>
-                <TableHead>Modo</TableHead>
+                <TableHead>Cita</TableHead>
                 <TableHead>Actualizado</TableHead>
               </TableRow>
             </TableHeader>
@@ -191,7 +306,14 @@ export function LeadsTable({
                       {lead.telefono}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {campanaPorId.get(lead.campana_id) ?? "—"}
+                      {campanaPorId.get(lead.campana_id)?.nombre ?? "—"}
+                      {campanaPorId.get(lead.campana_id) && (
+                        <p className="mt-0.5 text-xs text-muted-foreground/70">
+                          {formatFechaCorta(
+                            campanaPorId.get(lead.campana_id)!.creado_en
+                          )}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell>
                       <EstadoBadge
@@ -199,18 +321,8 @@ export function LeadsTable({
                         color={estadoInfo.color}
                       />
                     </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className="gap-1 border-transparent bg-muted font-medium text-muted-foreground"
-                      >
-                        {lead.modo === "bot" ? (
-                          <Bot className="h-3 w-3" />
-                        ) : (
-                          <UserRound className="h-3 w-3" />
-                        )}
-                        {lead.modo === "bot" ? "Bot" : "Manual"}
-                      </Badge>
+                    <TableCell className="text-muted-foreground">
+                      {formatFecha(lead.cita_fecha_hora)}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {formatFecha(lead.actualizado_en)}

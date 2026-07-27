@@ -19,22 +19,22 @@ insert into campanas (id, nombre, mensaje_plantilla, archivo_origen, estado) val
 -- ---------------------------------------------------------
 -- Leads (repartidos en distintos estados para poblar métricas)
 -- ---------------------------------------------------------
-insert into leads (id, campana_id, nombre, empresa, telefono, estado, modo, opt_out, resumen_conversacion) values
-  ('a0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'Laura Gómez', 'Textiles LG', '+573001112233', 'sin_contactar', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'Carlos Ruiz', 'Ruiz & Asociados', '+573002223344', 'sin_contactar', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'Mónica Pardo', 'Pardo Consultores', '+573003334455', 'contactado', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'Andrés Torres', 'Torres Logística', '+573004445566', 'en_conversacion', 'bot', false, 'El lead preguntó por precios y horarios de atención.'),
-  ('a0000000-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'Diana Salcedo', 'Salcedo SAS', '+573005556677', 'en_conversacion', 'manual', false, 'Un comercial tomó control tras una pregunta técnica compleja.'),
-  ('a0000000-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'Jorge Herrera', 'Herrera y Cía', '+573006667788', 'no_responde', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000007', '11111111-1111-1111-1111-111111111111', 'Paola Nieto', 'Nieto Digital', '+573007778899', 'cita_agendada', 'bot', false, 'Lead interesado, se agendó cita vía Calendly.'),
-  ('a0000000-0000-0000-0000-000000000008', '11111111-1111-1111-1111-111111111111', 'Ricardo Muñoz', 'Muñoz Ingeniería', '+573008889900', 'no_interesado_por_ahora', 'bot', false, 'El lead indicó que por ahora no está interesado.'),
-  ('a0000000-0000-0000-0000-000000000009', '11111111-1111-1111-1111-111111111111', 'Sandra Beltrán', 'Beltrán Retail', '+573009990011', 'opt_out', 'bot', true, 'El lead pidió no ser contactado de nuevo.'),
-  ('a0000000-0000-0000-0000-000000000010', '22222222-2222-2222-2222-222222222222', 'Felipe Cardona', 'Cardona Import', '+573010001122', 'sin_contactar', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000011', '22222222-2222-2222-2222-222222222222', 'Natalia Rojas', 'Rojas Studio', '+573011112233', 'sin_contactar', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000012', '22222222-2222-2222-2222-222222222222', 'Camilo Vargas', 'Vargas Tech', '+573012223344', 'contactado', 'bot', false, null),
-  ('a0000000-0000-0000-0000-000000000013', '22222222-2222-2222-2222-222222222222', 'Alejandra Duarte', 'Duarte Marketing', '+573013334455', 'en_conversacion', 'bot', false, 'Preguntó por el proceso de agendamiento.'),
-  ('a0000000-0000-0000-0000-000000000014', '22222222-2222-2222-2222-222222222222', 'Sebastián Peña', 'Peña Software', '+573014445566', 'cita_agendada', 'bot', false, 'Cita confirmada para revisar propuesta.'),
-  ('a0000000-0000-0000-0000-000000000015', '22222222-2222-2222-2222-222222222222', 'Valentina Cortés', 'Cortés Diseño', '+573015556677', 'no_responde', 'bot', false, null);
+insert into leads (id, campana_id, nombre, empresa, telefono, estado, opt_out, resumen_conversacion) values
+  ('a0000000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'Laura Gómez', 'Textiles LG', '+573001112233', 'sin_contactar', false, null),
+  ('a0000000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111', 'Carlos Ruiz', 'Ruiz & Asociados', '+573002223344', 'sin_contactar', false, null),
+  ('a0000000-0000-0000-0000-000000000003', '11111111-1111-1111-1111-111111111111', 'Mónica Pardo', 'Pardo Consultores', '+573003334455', 'contactado', false, null),
+  ('a0000000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111', 'Andrés Torres', 'Torres Logística', '+573004445566', 'en_conversacion', false, 'El lead preguntó por precios y horarios de atención.'),
+  ('a0000000-0000-0000-0000-000000000005', '11111111-1111-1111-1111-111111111111', 'Diana Salcedo', 'Salcedo SAS', '+573005556677', 'en_conversacion', false, 'El lead tiene una pregunta técnica compleja sobre integración con su ERP.'),
+  ('a0000000-0000-0000-0000-000000000006', '11111111-1111-1111-1111-111111111111', 'Jorge Herrera', 'Herrera y Cía', '+573006667788', 'no_responde', false, null),
+  ('a0000000-0000-0000-0000-000000000007', '11111111-1111-1111-1111-111111111111', 'Paola Nieto', 'Nieto Digital', '+573007778899', 'cita_agendada', false, 'Lead interesado, se agendó cita vía Calendly.'),
+  ('a0000000-0000-0000-0000-000000000008', '11111111-1111-1111-1111-111111111111', 'Ricardo Muñoz', 'Muñoz Ingeniería', '+573008889900', 'no_interesado_por_ahora', false, 'El lead indicó que por ahora no está interesado.'),
+  ('a0000000-0000-0000-0000-000000000009', '11111111-1111-1111-1111-111111111111', 'Sandra Beltrán', 'Beltrán Retail', '+573009990011', 'opt_out', true, 'El lead pidió no ser contactado de nuevo.'),
+  ('a0000000-0000-0000-0000-000000000010', '22222222-2222-2222-2222-222222222222', 'Felipe Cardona', 'Cardona Import', '+573010001122', 'sin_contactar', false, null),
+  ('a0000000-0000-0000-0000-000000000011', '22222222-2222-2222-2222-222222222222', 'Natalia Rojas', 'Rojas Studio', '+573011112233', 'sin_contactar', false, null),
+  ('a0000000-0000-0000-0000-000000000012', '22222222-2222-2222-2222-222222222222', 'Camilo Vargas', 'Vargas Tech', '+573012223344', 'contactado', false, null),
+  ('a0000000-0000-0000-0000-000000000013', '22222222-2222-2222-2222-222222222222', 'Alejandra Duarte', 'Duarte Marketing', '+573013334455', 'en_conversacion', false, 'Preguntó por el proceso de agendamiento.'),
+  ('a0000000-0000-0000-0000-000000000014', '22222222-2222-2222-2222-222222222222', 'Sebastián Peña', 'Peña Software', '+573014445566', 'cita_agendada', false, 'Cita confirmada para revisar propuesta.'),
+  ('a0000000-0000-0000-0000-000000000015', '22222222-2222-2222-2222-222222222222', 'Valentina Cortés', 'Cortés Diseño', '+573015556677', 'no_responde', false, null);
 
 -- ---------------------------------------------------------
 -- Mensajes (historial de conversación para algunos leads)
@@ -48,7 +48,6 @@ insert into mensajes (lead_id, remitente, texto, enviado_en) values
   ('a0000000-0000-0000-0000-000000000005', 'bot', 'Hola Diana, te escribimos de DQC SAS. ¿Tienes un momento?', now() - interval '3 hours'),
   ('a0000000-0000-0000-0000-000000000005', 'lead', 'Hola, cuéntame más.', now() - interval '2 hours 50 minutes'),
   ('a0000000-0000-0000-0000-000000000005', 'lead', 'Tengo una pregunta técnica sobre integración con mi ERP, ¿pueden ayudarme con eso específicamente?', now() - interval '2 hours 40 minutes'),
-  ('a0000000-0000-0000-0000-000000000005', 'agente', 'Hola Diana, soy Daniel del equipo comercial. Con gusto te ayudo con esa integración, cuéntame qué ERP usas.', now() - interval '2 hours 30 minutes'),
 
   ('a0000000-0000-0000-0000-000000000007', 'bot', 'Hola Paola, te escribimos de DQC SAS. ¿Tienes un momento?', now() - interval '1 day'),
   ('a0000000-0000-0000-0000-000000000007', 'lead', 'Hola, sí, me interesa saber más.', now() - interval '23 hours'),

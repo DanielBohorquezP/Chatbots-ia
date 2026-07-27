@@ -113,7 +113,6 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
         empresa: fila.empresa,
         telefono: fila.telefono,
         estado: "sin_contactar",
-        modo: "bot",
         opt_out: false,
       }));
 

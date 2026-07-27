@@ -4,6 +4,10 @@ Este documento es para el equipo que construye el **chatbot** (Telegram inicialm
 La app web y el chatbot **no se llaman entre sí directamente** — Supabase (Postgres) es
 el único punto de contacto. Cada uno lee y escribe las mismas tablas.
 
+> **Actualización 2026-07-26**: se eliminó `leads.modo` (ya no existe la columna).
+> El chatbot siempre gestiona la conversación de principio a fin, incluido el
+> agendamiento de la cita — no hay modo manual ni toma de control por un comercial.
+
 ## Conexión a Supabase
 
 - El chatbot debe conectarse con la **`service_role key`** (no la `anon key`). Esta key
@@ -24,11 +28,9 @@ el único punto de contacto. Cada uno lee y escribe las mismas tablas.
 
 1. **`leads.opt_out = true` → no enviar ningún mensaje más a ese lead.** Es el candado
    duro; se revisa antes de cualquier envío, sin importar el valor de `estado`.
-2. **`leads.modo = 'manual'` → el bot no responde.** Un comercial tomó control desde la
-   app web; el bot debe quedar en silencio hasta que `modo` vuelva a `'bot'`.
-3. Cuando un lead pida no ser contactado más, actualizar **ambos** campos juntos:
+2. Cuando un lead pida no ser contactado más, actualizar **ambos** campos juntos:
    `opt_out = true` y `estado = 'opt_out'` (deben quedar sincronizados).
-4. Al iniciar conversación con un lead, actualizar su `estado` a `contactado` (o el que
+3. Al iniciar conversación con un lead, actualizar su `estado` a `contactado` (o el que
    corresponda) para que el dashboard refleje el avance en tiempo real.
 
 ## Contexto para GPT-5-mini (ahorro de tokens)
@@ -56,13 +58,9 @@ ningún servicio del bot todavía):
   leads de esa campaña de `sin_contactar` a `contactado`. Cuando el bot exista, este es
   el punto donde la app debería disparar el envío real (vía Edge Function o llamada
   directa a un endpoint del bot).
-- **"Enviar mensaje manual"** (detalle de lead, con `modo = 'manual'`): inserta en
-  `mensajes` con `remitente = 'agente'`. Cuando el bot exista y controle el canal de
-  salida (Telegram), este es el punto donde la app debería notificarle que hay un
-  mensaje pendiente de reenviar al lead por el canal real.
 
-Mientras no exista el servicio del bot, ambos flujos son consistentes por sí solos
-(quedan reflejados en la base de datos) pero no producen un envío real al lead.
+Mientras no exista el servicio del bot, este flujo es consistente por sí solo (queda
+reflejado en la base de datos) pero no produce un envío real al lead.
 
 ## Endpoints sugeridos del lado del bot (referencia, del plan original del chatbot)
 
@@ -73,5 +71,4 @@ sepa qué se espera exponer eventualmente:
 |---|---|---|
 | `/webhooks/telegram` (o `ycloud` si se migra a WhatsApp) | POST | Recibe mensajes entrantes |
 | `/campaigns/:id/start` | POST | Dispara el envío inicial a todos los leads de una campaña |
-| `/leads/:id/send-message` | POST | Envía un mensaje manual cuando un comercial toma control |
 | `/health` | GET | Health check |

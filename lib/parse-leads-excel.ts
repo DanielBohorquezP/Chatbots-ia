@@ -23,7 +23,11 @@ function normalizar(valor: unknown) {
     .replace(/[̀-ͯ]/g, "");
 }
 
-export async function parseLeadsExcel(file: File): Promise<ParseResult> {
+export async function parseLeadsExcel(
+  file: File,
+  existingPhones?: string[]
+): Promise<ParseResult> {
+  const existingSet = new Set(existingPhones ?? []);
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array" });
   const hoja = workbook.Sheets[workbook.SheetNames[0]];
@@ -84,6 +88,15 @@ export async function parseLeadsExcel(file: File): Promise<ParseResult> {
         telefono,
         estado: "duplicado",
         motivo: "Teléfono repetido en el archivo",
+      });
+    } else if (existingSet.has(telefono)) {
+      telefonosVistos.add(telefono);
+      resultado.push({
+        nombre,
+        empresa,
+        telefono,
+        estado: "duplicado",
+        motivo: "Ya existe en esta campaña",
       });
     } else {
       telefonosVistos.add(telefono);
