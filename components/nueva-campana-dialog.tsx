@@ -1,9 +1,15 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import {
+  Plus,
+  CheckCircle2,
+  AlertTriangle,
+  XCircle,
+  GripVertical,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,9 +29,16 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/lib/database.types";
 
+const VARIABLES_MENSAJE = [
+  { key: "nombre", label: "Nombre" },
+  { key: "empresa", label: "Empresa" },
+  { key: "fecha", label: "Fecha" },
+] as const;
+
 export function NuevaCampanaDialog({ userId }: { userId: string }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mensajeRef = useRef<HTMLTextAreaElement>(null);
 
   const [open, setOpen] = useState(false);
   const [nombreCampana, setNombreCampana] = useState("");
@@ -43,6 +56,35 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
     setFilas([]);
     setErrorArchivo(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function insertarVariable(variable: string) {
+    const placeholder = `{{${variable}}}`;
+    const textarea = mensajeRef.current;
+
+    if (!textarea) {
+      setMensaje((prev) => prev + placeholder);
+      return;
+    }
+
+    const inicio = textarea.selectionStart ?? mensaje.length;
+    const fin = textarea.selectionEnd ?? mensaje.length;
+    const nuevoMensaje = mensaje.slice(0, inicio) + placeholder + mensaje.slice(fin);
+    setMensaje(nuevoMensaje);
+
+    requestAnimationFrame(() => {
+      const cursor = inicio + placeholder.length;
+      textarea.focus();
+      textarea.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function handleDragStartVariable(
+    event: DragEvent<HTMLButtonElement>,
+    variable: string
+  ) {
+    event.dataTransfer.setData("text/plain", `{{${variable}}}`);
+    event.dataTransfer.effectAllowed = "copy";
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
@@ -171,11 +213,30 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
             <Label htmlFor="mensaje-campana">Mensaje inicial</Label>
             <Textarea
               id="mensaje-campana"
+              ref={mensajeRef}
               value={mensaje}
               onChange={(e) => setMensaje(e.target.value)}
               placeholder="Hola {{nombre}}, te escribimos de DQC SAS..."
               rows={3}
             />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">
+                Arrastra o haz clic para insertar:
+              </span>
+              {VARIABLES_MENSAJE.map((variable) => (
+                <button
+                  key={variable.key}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => handleDragStartVariable(e, variable.key)}
+                  onClick={() => insertarVariable(variable.key)}
+                  className="inline-flex cursor-grab items-center gap-1 rounded-md border border-dashed border-border bg-muted/50 px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary active:cursor-grabbing"
+                >
+                  <GripVertical className="h-3 w-3" />
+                  {variable.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-col gap-1.5">

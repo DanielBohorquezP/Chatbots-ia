@@ -100,7 +100,7 @@ export function DashboardCitasRecientes({ citas }: { citas: CitaConLead[] }) {
                   <TableCell className="text-muted-foreground">
                     {cita.leads?.campanas?.nombre ?? "—"}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="tabular-nums text-muted-foreground">
                     {!mounted
                       ? null
                       : cita.fecha_hora

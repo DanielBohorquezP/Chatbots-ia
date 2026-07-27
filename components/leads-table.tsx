@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import * as XLSX from "xlsx";
+import { Search, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -163,6 +165,26 @@ export function LeadsTable({
     campanaPorId,
   ]);
 
+  function exportarExcel() {
+    const filas = leadsFiltrados.map((lead) => ({
+      Nombre: lead.nombre,
+      Empresa: lead.empresa ?? "",
+      Teléfono: lead.telefono,
+      Estado: ESTADO_CONFIG[lead.estado].label,
+      Campaña: campanaPorId.get(lead.campana_id)?.nombre ?? "",
+      "Fecha de creación del lead": formatFecha(lead.creado_en),
+      "Fecha de la cita": formatFecha(lead.cita_fecha_hora),
+      Actualizado: formatFecha(lead.actualizado_en),
+    }));
+
+    const hoja = XLSX.utils.json_to_sheet(filas);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Leads");
+
+    const fecha = new Intl.DateTimeFormat("en-CA").format(new Date());
+    XLSX.writeFile(libro, `leads-dqc-${fecha}.xlsx`);
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -263,10 +285,21 @@ export function LeadsTable({
         )}
       </div>
 
-      <p className="text-sm text-muted-foreground">
-        {leadsFiltrados.length} de {leads.length}{" "}
-        {leads.length === 1 ? "lead" : "leads"}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          {leadsFiltrados.length} de {leads.length}{" "}
+          {leads.length === 1 ? "lead" : "leads"}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={exportarExcel}
+          disabled={leadsFiltrados.length === 0}
+        >
+          <Download className="h-4 w-4" />
+          Exportar a Excel
+        </Button>
+      </div>
 
       {leadsFiltrados.length === 0 ? (
         <EmptyState
@@ -302,13 +335,13 @@ export function LeadsTable({
                         </p>
                       )}
                     </TableCell>
-                    <TableCell className="font-mono text-sm text-foreground">
+                    <TableCell className="font-mono text-sm tabular-nums text-foreground">
                       {lead.telefono}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {campanaPorId.get(lead.campana_id)?.nombre ?? "—"}
                       {campanaPorId.get(lead.campana_id) && (
-                        <p className="mt-0.5 text-xs text-muted-foreground/70">
+                        <p className="mt-0.5 text-xs tabular-nums text-muted-foreground/70">
                           {formatFechaCorta(
                             campanaPorId.get(lead.campana_id)!.creado_en
                           )}
@@ -321,10 +354,10 @@ export function LeadsTable({
                         color={estadoInfo.color}
                       />
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="tabular-nums text-muted-foreground">
                       {formatFecha(lead.cita_fecha_hora)}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="tabular-nums text-muted-foreground">
                       {formatFecha(lead.actualizado_en)}
                     </TableCell>
                   </TableRow>

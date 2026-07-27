@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { LogOut, Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,12 +31,17 @@ export function UserMenu({
   email: string;
 }) {
   const router = useRouter();
+  const { resolvedTheme, setTheme } = useTheme();
 
   async function cerrarSesion() {
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/login");
     router.refresh();
+  }
+
+  function alternarTema() {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
   }
 
   return (
@@ -62,6 +68,15 @@ export function UserMenu({
           <p className="text-sm font-medium">{nombre}</p>
           <p className="truncate text-xs text-muted-foreground">{email}</p>
         </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={alternarTema}>
+          {resolvedTheme === "dark" ? (
+            <Sun className="h-4 w-4" />
+          ) : (
+            <Moon className="h-4 w-4" />
+          )}
+          {resolvedTheme === "dark" ? "Modo claro" : "Modo oscuro"}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={cerrarSesion}

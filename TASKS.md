@@ -45,6 +45,9 @@ Leyenda de estado: 🟢 hecho · 🟡 en progreso · ⚪ pendiente · 🔵 requi
 | F18 | Conectar repo a Vercel, configurar env vars, deploy | ⚪ |
 | F19 | Cargar leads por Excel a una campaña existente desde la página de Leads | 🟢 |
 | F20 | Filtros de fecha en Leads (creación del lead, subida de campaña, fecha de cita) | 🟢 |
+| F21 | Rediseño visual "panel de instrumento clínico" (tokens, chips estado, tabular-nums) + modo oscuro con toggle | 🟢 |
+| F22 | Variables arrastrables ({{nombre}}, {{empresa}}, {{fecha}}) en el mensaje de "Nueva campaña" | 🟢 |
+| F23 | Exportar a Excel la lista de leads filtrada (página Leads) | 🟢 |
 
 ## 3. Integraciones (App web ↔ Chatbot vía Supabase)
 
@@ -59,6 +62,11 @@ Leyenda de estado: 🟢 hecho · 🟡 en progreso · ⚪ pendiente · 🔵 requi
 
 ## Notas de estado (actualizar en cada sesión)
 
+- **2026-07-26**: F21, F22 y F23 completados.
+  - **F21 — Rediseño visual**: nueva dirección "panel de instrumento clínico" (líneas finas en vez de sombra flotante, tinta más rica `#0a1b26`, rampa `--primary-hover` real para botones, chips de estado con punto de color vía `ESTADO_SOLID_CLASSES`, `tabular-nums` en teléfonos/fechas). Mismas métricas del dashboard, sin cambios de datos — solo chrome. `.dark` en `globals.css` rediseñado de cero (antes eran grises por defecto de shadcn, nunca se aplicaban) y ahora tiene un toggle real: `ThemeProvider` (`next-themes`, `attribute="class"`) agregado en `app/layout.tsx`, control claro/oscuro en `components/user-menu.tsx`. Verificado en el navegador en ambos temas, sin warnings de hidratación, con las 4 tarjetas KPI mostrando exactamente los mismos valores que antes.
+  - **F22 — Variables arrastrables**: en el diálogo "Nueva campaña", debajo del textarea de "Mensaje inicial", chips `Nombre`/`Empresa`/`Fecha` que se pueden arrastrar (drop nativo del navegador sobre el textarea) o clicar para insertar `{{variable}}` en la posición del cursor. Documentado en `docs/integracion-chatbot.md` qué debe reemplazar el bot por cada variable.
+  - **F23 — Exportar a Excel**: botón junto al contador de resultados en `/leads` que exporta exactamente los leads que pasan los filtros activos (búsqueda, estado, campaña, rango de fecha) a un `.xlsx` (`leads-dqc-YYYY-MM-DD.xlsx`), reutilizando `xlsx` (ya dependencia del proyecto).
+  - **Nota de proceso**: al correr `npm run build` con el dev server todavía activo se volvió a corromper `.next/` (el mismo problema ya documentado arriba) — se resolvió parando el server y borrando `.next/` antes de reconstruir. Recordar siempre detener el preview antes de `npm run build`.
 - **2026-07-26**: F16 descartado, F19 y F20 completados. Cambio de alcance del usuario: **ya no existe modo manual** — el chatbot siempre maneja la conversación completa, incluido el agendamiento de la cita. Se eliminó `modo` de `supabase/schema.sql`, `supabase/seed.sql`, `lib/database.types.ts` (`ModoLead`, `Row`, `Insert`), `components/leads-table.tsx` (columna Modo + badge Bot/Manual), `app/(dashboard)/leads/page.tsx` (select) y `components/nueva-campana-dialog.tsx` (insert). Actualizados `docs/integracion-chatbot.md` (contrato con el equipo del bot) y `CLAUDE.md`.
   - **Pendiente de acción del usuario**: correr `ALTER TABLE leads DROP COLUMN modo;` en el SQL Editor de Supabase — la columna sigue existiendo en la BD real (con default `'bot'`), así que el código ya funciona sin tocarla, pero conviene dropearla para que el esquema quede limpio. Ya no es urgente (verificado que los inserts funcionan bien con la columna presente pero ignorada).
   - **F19 — Cargar leads por Excel en la página de Leads**: nuevo `components/cargar-leads-dialog.tsx`, botón "Cargar leads" en el header de `/leads`. A diferencia de "Nueva campaña", solo permite elegir una campaña **existente** (excluye `finalizada` del picker) y valida duplicados contra la BD además de contra el archivo (`lib/parse-leads-excel.ts` ahora acepta `existingPhones?: string[]`, motivo distinto: "Ya existe en esta campaña"). Solo inserta filas `estado === "ok"` (a diferencia de "Nueva campaña", que sí inserta duplicados-en-archivo — comportamiento existente sin tocar).

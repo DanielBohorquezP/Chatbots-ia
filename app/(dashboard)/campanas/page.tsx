@@ -133,7 +133,7 @@ export default async function CampanasPage() {
                           "Equipo comercial"
                         : "Equipo comercial"}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="tabular-nums text-muted-foreground">
                       {formatFecha(campana.creado_en)}
                     </TableCell>
                     <TableCell className="text-right">

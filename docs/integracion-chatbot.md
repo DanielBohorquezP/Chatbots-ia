@@ -24,6 +24,21 @@ el único punto de contacto. Cada uno lee y escribe las mismas tablas.
 | `leads.resumen_conversacion` | Actualizar cuando la conversación supere ~10 mensajes, para no mandar el historial completo a GPT-5-mini en cada turno |
 | `citas` | Insertar cuando el lead confirme una cita (un lead = una cita activa vía `lead_id` único) |
 
+## Variables en `campanas.mensaje_plantilla`
+
+Al crear una campaña, la app web deja que el comercial inserte variables tipo `{{nombre}}`
+en el mensaje inicial (ej: `Hola {{nombre}}, te escribimos de DQC SAS...`). El bot debe
+reemplazarlas antes de enviar el primer mensaje a cada lead:
+
+| Variable | Se reemplaza por |
+|---|---|
+| `{{nombre}}` | `leads.nombre` |
+| `{{empresa}}` | `leads.empresa` (si es `null`, usar un valor neutro o quitar la variable) |
+| `{{fecha}}` | Fecha del día en que el bot envía el mensaje |
+
+La app web no valida ni reemplaza estas variables — solo las inserta como texto plano en
+`mensaje_plantilla`. Si el mensaje no tiene ninguna variable, se envía tal cual.
+
 ## Reglas que el bot SIEMPRE debe respetar
 
 1. **`leads.opt_out = true` → no enviar ningún mensaje más a ese lead.** Es el candado
