@@ -139,6 +139,7 @@ CLAUDE.md                     ← este archivo
 Frontend (Vercel / `.env.local`):
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` — `@username` del bot (sin `@`), dato público. Se usa en [lib/telegram.ts](lib/telegram.ts) para armar el deep link `t.me/<username>?start=<lead_id>` que vincula un lead con su chat de Telegram (ver [docs/integracion-chatbot.md](docs/integracion-chatbot.md)).
 
 **Nunca** poner la `service_role key` en este repo — es exclusiva del servicio del chatbot.
 

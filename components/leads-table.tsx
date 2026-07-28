@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { Search, Download } from "lucide-react";
+import { Search, Download, BadgeCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,7 +22,9 @@ import {
 } from "@/components/ui/table";
 import { EstadoBadge } from "@/components/estado-badge";
 import { EmptyState } from "@/components/empty-state";
+import { CopiarLinkButton } from "@/components/copiar-link-button";
 import { ESTADO_CONFIG, ESTADO_ORDER } from "@/lib/estado-config";
+import { buildTelegramDeepLink } from "@/lib/telegram";
 import type { Database, EstadoCampana } from "@/lib/database.types";
 
 type LeadRow = Pick<
@@ -33,6 +35,7 @@ type LeadRow = Pick<
   | "telefono"
   | "estado"
   | "campana_id"
+  | "telegram_chat_id"
   | "creado_en"
   | "actualizado_en"
 > & { cita_fecha_hora: string | null };
@@ -317,6 +320,7 @@ export function LeadsTable({
                 <TableHead>Campaña</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead>Cita</TableHead>
+                <TableHead>Telegram</TableHead>
                 <TableHead>Actualizado</TableHead>
               </TableRow>
             </TableHeader>
@@ -356,6 +360,23 @@ export function LeadsTable({
                     </TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">
                       {formatFecha(lead.cita_fecha_hora)}
+                    </TableCell>
+                    <TableCell>
+                      {lead.telegram_chat_id ? (
+                        <span className="inline-flex items-center gap-1 text-xs text-success">
+                          <BadgeCheck className="h-3.5 w-3.5" />
+                          Vinculado
+                        </span>
+                      ) : (
+                        (() => {
+                          const link = buildTelegramDeepLink(lead.id);
+                          return link ? (
+                            <CopiarLinkButton link={link} />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          );
+                        })()
+                      )}
                     </TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">
                       {formatFecha(lead.actualizado_en)}

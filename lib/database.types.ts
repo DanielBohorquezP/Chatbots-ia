@@ -76,6 +76,7 @@ export interface Database {
           estado: EstadoLead;
           opt_out: boolean;
           resumen_conversacion: string | null;
+          telegram_chat_id: string | null;
           creado_en: string;
           actualizado_en: string;
         };
@@ -88,6 +89,7 @@ export interface Database {
           estado?: EstadoLead;
           opt_out?: boolean;
           resumen_conversacion?: string | null;
+          telegram_chat_id?: string | null;
           creado_en?: string;
           actualizado_en?: string;
         };
@@ -134,6 +136,8 @@ export interface Database {
           lead_id: string;
           fecha_hora: string | null;
           link_calendly: string | null;
+          nombre_contacto: string | null;
+          google_event_id: string | null;
           estado: EstadoCita;
           creado_en: string;
         };
@@ -142,6 +146,8 @@ export interface Database {
           lead_id: string;
           fecha_hora?: string | null;
           link_calendly?: string | null;
+          nombre_contacto?: string | null;
+          google_event_id?: string | null;
           estado?: EstadoCita;
           creado_en?: string;
         };

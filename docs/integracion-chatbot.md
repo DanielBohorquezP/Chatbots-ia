@@ -21,8 +21,9 @@ el único punto de contacto. Cada uno lee y escribe las mismas tablas.
 |---|---|
 | `mensajes` | Insertar cada mensaje entrante (`remitente = 'lead'`) y saliente (`remitente = 'bot'`) |
 | `leads.estado` | Actualizar según el punto de la conversación (`contactado`, `en_conversacion`, `no_responde`, `cita_agendada`, `no_interesado_por_ahora`, `opt_out`) |
+| `leads.telegram_chat_id` | Guardar el `chat_id` de Telegram al vincular el lead (ver sección de Telegram más abajo) |
 | `leads.resumen_conversacion` | Actualizar cuando la conversación supere ~10 mensajes, para no mandar el historial completo a GPT-5-mini en cada turno |
-| `citas` | Insertar cuando el lead confirme una cita (un lead = una cita activa vía `lead_id` único) |
+| `citas` | Insertar cuando el lead confirme una cita (un lead = una cita activa vía `lead_id` único). Incluye `nombre_contacto` y `google_event_id` para el flujo de agendamiento directo por Google Meet (ver nota abajo) |
 
 ## Variables en `campanas.mensaje_plantilla`
 
@@ -54,36 +55,44 @@ No se envía la tabla `mensajes` completa en cada turno. Usar:
 - `leads.resumen_conversacion` (resumen corriente), más
 - los últimos 6-8 mensajes de `mensajes` (ventana deslizante, ordenados por `enviado_en`)
 
-## Nota sobre Telegram (canal inicial, en vez de WhatsApp/YCloud)
+## Vinculación lead ↔ chat de Telegram (ya implementado)
 
-La app web **no cambia** por usar Telegram en vez de WhatsApp. Ahora mismo el esquema
-no tiene una columna para el identificador de chat de Telegram. Cuando el equipo del
-bot defina cómo vincular un `lead` de la base de datos con su chat de Telegram
-(por ejemplo, un deep link `t.me/<bot>?start=<lead_id>` que el lead abre y el bot cruza
-con `leads.id`), probablemente necesiten agregar una columna como
-`leads.telegram_chat_id` — es un cambio de esquema aislado, coordinar con quien mantiene
-`supabase/schema.sql` en este repo antes de aplicarlo en producción.
+`leads.telegram_chat_id` (texto, `unique`, nullable) ya existe en el esquema y en
+producción. La vinculación funciona por deep link: la app web genera, por lead,
+`https://t.me/<bot>?start=<lead_id>` (helper `lib/telegram.ts`, variable de entorno
+`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`). Al abrir ese link y presionar "Iniciar" en
+Telegram, el bot recibe el `lead_id` como `startPayload`, guarda el `chat_id` en
+`leads.telegram_chat_id` y envía el primer mensaje reemplazando las variables de
+`campanas.mensaje_plantilla`.
 
-## Puntos de integración pendientes en la app web
+**Restricción de la plataforma Telegram**: un bot no puede escribirle primero a un
+usuario que nunca lo ha iniciado — no existe "envío frío" a un número de teléfono.
+Por eso el flujo de campaña es: la app web marca los leads como `contactado` y
+entrega el link de cada uno (botón "Lanzar campaña" y también un botón por lead en
+la pantalla de Leads); alguien del equipo comercial comparte ese link con el lead
+por otro canal (WhatsApp, SMS, en persona). El clic del lead es lo que dispara el
+mensaje del bot — no hay ni necesita haber una llamada HTTP de la app web al bot.
 
-Estos botones de la app web, por ahora, **solo actualizan Supabase** (no llaman a
-ningún servicio del bot todavía):
+## Nota sobre Google Meet / Calendly
 
-- **"Lanzar campaña"** (pantalla Campañas): cambia `campanas.estado = 'activa'` y los
-  leads de esa campaña de `sin_contactar` a `contactado`. Cuando el bot exista, este es
-  el punto donde la app debería disparar el envío real (vía Edge Function o llamada
-  directa a un endpoint del bot).
+El flujo de agendamiento del bot hoy usa **Google Calendar/Meet** directamente en el
+chat (crea el evento, guarda `citas.google_event_id` y `citas.nombre_contacto`).
+`citas.link_calendly` queda en `null` en ese flujo — Calendly solo se ofrece como
+link estático alternativo en la conversación, sin integración por API.
 
-Mientras no exista el servicio del bot, este flujo es consistente por sí solo (queda
-reflejado en la base de datos) pero no produce un envío real al lead.
+## Puntos de integración de la app web
 
-## Endpoints sugeridos del lado del bot (referencia, del plan original del chatbot)
+- **"Lanzar campaña"** (pantalla Campañas): cambia `campanas.estado = 'activa'`, los
+  leads de esa campaña de `sin_contactar` a `contactado`, y muestra el link de
+  Telegram de cada lead para compartir manualmente (ver sección de vinculación
+  arriba). No hay ni se necesita una llamada HTTP al bot para esto.
+- **Pantalla de Leads**: cada lead sin vincular muestra un botón para copiar su link
+  de Telegram individual (reenvío puntual sin relanzar toda la campaña); si ya tiene
+  `telegram_chat_id`, se muestra como "Vinculado".
 
-No implementados por la app web, pero documentados aquí para que el equipo del bot
-sepa qué se espera exponer eventualmente:
+## Fuera de alcance por ahora (fase futura)
 
-| Endpoint | Método | Uso |
-|---|---|---|
-| `/webhooks/telegram` (o `ycloud` si se migra a WhatsApp) | POST | Recibe mensajes entrantes |
-| `/campaigns/:id/start` | POST | Dispara el envío inicial a todos los leads de una campaña |
-| `/health` | GET | Health check |
+No hay endpoint HTTP del bot ni Edge Function de la app web — no hacen falta para el
+flujo de deep link. Si más adelante se necesita disparar acciones desde la app web
+hacia el bot (ej. reenvíos masivos automáticos, integración con otro canal), esto
+quedaría documentado aparte cuando se diseñe.

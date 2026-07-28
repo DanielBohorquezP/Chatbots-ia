@@ -70,6 +70,7 @@ create table leads (
     )),
   opt_out boolean not null default false,
   resumen_conversacion text,
+  telegram_chat_id text unique,
   creado_en timestamptz not null default now(),
   actualizado_en timestamptz not null default now()
 );
@@ -114,6 +115,8 @@ create table citas (
   lead_id uuid not null unique references leads(id) on delete cascade,
   fecha_hora timestamptz,
   link_calendly text,
+  nombre_contacto text,
+  google_event_id text,
   estado text not null default 'agendada'
     check (estado in ('agendada', 'cancelada', 'completada')),
   creado_en timestamptz not null default now()
@@ -157,3 +160,14 @@ create policy "Usuarios autenticados manejan citas"
 alter publication supabase_realtime add table leads;
 alter publication supabase_realtime add table mensajes;
 alter publication supabase_realtime add table citas;
+
+
+-- ---------------------------------------------------------
+-- 8. MIGRACIÓN — columnas de integración con el chatbot de Telegram
+-- Correr solo esto si la base de datos ya existe (no recrear las
+-- tablas de arriba). El bot ya escribe/lee estas columnas en
+-- producción; este bloque solo las deja documentadas en schema.sql.
+-- ---------------------------------------------------------
+alter table leads add column if not exists telegram_chat_id text unique;
+alter table citas add column if not exists nombre_contacto text;
+alter table citas add column if not exists google_event_id text;

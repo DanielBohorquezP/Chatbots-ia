@@ -12,7 +12,7 @@ export default async function LeadsPage() {
       supabase
         .from("leads")
         .select(
-          "id, nombre, empresa, telefono, estado, campana_id, creado_en, actualizado_en"
+          "id, nombre, empresa, telefono, estado, campana_id, telegram_chat_id, creado_en, actualizado_en"
         )
         .order("actualizado_en", { ascending: false }),
       supabase

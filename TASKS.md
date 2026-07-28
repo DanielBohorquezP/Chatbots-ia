@@ -54,9 +54,10 @@ Leyenda de estado: 🟢 hecho · 🟡 en progreso · ⚪ pendiente · 🔵 requi
 | # | Tarea | Estado |
 |---|---|---|
 | I1 | Documento de contrato de integración para el equipo del bot | 🟢 [docs/integracion-chatbot.md](docs/integracion-chatbot.md) |
-| I2 | Coordinar columna `leads.telegram_chat_id` cuando el equipo del bot defina la vinculación lead↔chat | ⚪ (bloqueado por equipo del bot) |
-| I3 | Prueba end-to-end: simular al bot (insertar mensajes/estados vía SQL) contra la app real y validar realtime | ⚪ |
-| I4 | (Post-demo) Reemplazar escritura directa de "lanzar campaña" por llamada a Edge Function → servicio del bot | ⚪ fuera de alcance por ahora |
+| I2 | Columna `leads.telegram_chat_id` (el bot ya la usa en producción vía deep link `t.me/<bot>?start=<lead_id>`) | 🟢 agregada a `schema.sql`/`database.types.ts`, ya no bloqueada |
+| I5 | Mostrar link de Telegram por lead (al lanzar campaña y en la pantalla de Leads) para compartirlo manualmente, dada la restricción de Telegram de no poder escribir primero | 🟢 `lib/telegram.ts`, `lanzar-campana-button.tsx`, `leads-table.tsx` |
+| I3 | Prueba end-to-end: con el bot corriendo local (`npm start`), abrir el link generado y validar que el mensaje/estado/realtime se reflejan en el dashboard | ⚪ pendiente de correr manualmente |
+| I4 | (Post-demo) Despliegue permanente del bot (Docker + host) y, si se necesita, endpoint HTTP/Edge Function para acciones iniciadas desde la app web | ⚪ fuera de alcance por ahora |
 
 ---
 
