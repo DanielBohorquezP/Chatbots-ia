@@ -25,16 +25,24 @@ type LeadRow = Pick<
   "id" | "estado" | "campana_id" | "creado_en"
 >;
 
+type CampanaLeadRow = Pick<
+  Database["public"]["Tables"]["campana_leads"]["Row"],
+  "campana_id" | "lead_id"
+>;
+
 export function DashboardMetrics({
   initialLeads,
   campanas,
   citasRecientes,
+  initialCampanaLeads,
 }: {
   initialLeads: LeadRow[];
   campanas: { id: string; nombre: string }[];
   citasRecientes: CitaConLead[];
+  initialCampanaLeads: CampanaLeadRow[];
 }) {
   const [leads, setLeads] = useState<LeadRow[]>(initialLeads);
+  const [campanaLeads, setCampanaLeads] = useState<CampanaLeadRow[]>(initialCampanaLeads);
   const [campanaId, setCampanaId] = useState<string>("todas");
 
   useEffect(() => {
@@ -69,6 +77,30 @@ export function DashboardMetrics({
           });
         }
       )
+      // Un lead puede estar en varias campañas (campana_leads); hay que
+      // seguir esos cambios en vivo también para que el filtro por campaña
+      // y la gráfica "Leads por campaña" no queden desactualizados.
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "campana_leads" },
+        (payload) => {
+          setCampanaLeads((current) => {
+            if (payload.eventType === "DELETE") {
+              const old = payload.old as { campana_id?: string; lead_id?: string };
+              return current.filter(
+                (v) => !(v.campana_id === old.campana_id && v.lead_id === old.lead_id)
+              );
+            }
+
+            const row = payload.new as CampanaLeadRow;
+            const exists = current.some(
+              (v) => v.campana_id === row.campana_id && v.lead_id === row.lead_id
+            );
+            if (exists) return current;
+            return [...current, { campana_id: row.campana_id, lead_id: row.lead_id }];
+          });
+        }
+      )
       .subscribe();
 
     return () => {
@@ -76,10 +108,20 @@ export function DashboardMetrics({
     };
   }, []);
 
+  const campanaIdsPorLead = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const vinculo of campanaLeads) {
+      const actuales = map.get(vinculo.lead_id) ?? new Set<string>();
+      actuales.add(vinculo.campana_id);
+      map.set(vinculo.lead_id, actuales);
+    }
+    return map;
+  }, [campanaLeads]);
+
   const leadsFiltrados = useMemo(() => {
     if (campanaId === "todas") return leads;
-    return leads.filter((lead) => lead.campana_id === campanaId);
-  }, [leads, campanaId]);
+    return leads.filter((lead) => campanaIdsPorLead.get(lead.id)?.has(campanaId));
+  }, [leads, campanaId, campanaIdsPorLead]);
 
   const selectItems = useMemo(() => {
     const items: Record<string, string> = { todas: "Todas las campañas" };
@@ -103,8 +145,12 @@ export function DashboardMetrics({
 
   const citasFiltradas = useMemo(() => {
     if (campanaId === "todas") return citasRecientes;
-    return citasRecientes.filter((c) => c.leads?.campana_id === campanaId);
-  }, [citasRecientes, campanaId]);
+    return citasRecientes.filter((c) => {
+      const leadId = c.leads?.id;
+      if (!leadId) return false;
+      return campanaIdsPorLead.get(leadId)?.has(campanaId) ?? false;
+    });
+  }, [citasRecientes, campanaId, campanaIdsPorLead]);
 
   const contexto =
     campanaId === "todas"
@@ -151,7 +197,7 @@ export function DashboardMetrics({
       </div>
 
       {campanas.length >= 2 && (
-        <DashboardCampanaChart leads={leads} campanas={campanas} />
+        <DashboardCampanaChart leads={leads} campanas={campanas} campanaLeads={campanaLeads} />
       )}
 
       <DashboardCitasRecientes citas={citasFiltradas} />

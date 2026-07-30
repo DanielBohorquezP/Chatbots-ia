@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export default async function LeadsPage() {
   const supabase = await createClient();
 
-  const [{ data: leads }, { data: campanas }, { data: citas }] =
+  const [{ data: leads }, { data: campanas }, { data: citas }, { data: campanaLeads }] =
     await Promise.all([
       supabase
         .from("leads")
@@ -20,6 +20,7 @@ export default async function LeadsPage() {
         .select("id, nombre, creado_en, estado")
         .order("nombre"),
       supabase.from("citas").select("lead_id, fecha_hora"),
+      supabase.from("campana_leads").select("campana_id, lead_id"),
     ]);
 
   const citaPorLead = new Map(
@@ -53,7 +54,11 @@ export default async function LeadsPage() {
           description="Crea una campaña y carga un Excel de leads para verlos aquí."
         />
       ) : (
-        <LeadsTable leads={leadsConCita} campanas={campanas ?? []} />
+        <LeadsTable
+          leads={leadsConCita}
+          campanas={campanas ?? []}
+          campanaLeads={campanaLeads ?? []}
+        />
       )}
     </div>
   );

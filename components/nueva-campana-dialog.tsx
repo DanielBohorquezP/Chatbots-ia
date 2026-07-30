@@ -24,7 +24,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { parseLeadsExcel, type FilaLead } from "@/lib/parse-leads-excel";
+import {
+  parseLeadsExcel,
+  type FilaLead,
+  type LeadExistentePorTelegram,
+} from "@/lib/parse-leads-excel";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/lib/database.types";
@@ -97,7 +101,24 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
     setParsing(true);
 
     try {
-      const resultado = await parseLeadsExcel(file);
+      const supabase = createClient();
+      // telegram_chat_id identifica a la persona en toda la tabla de leads
+      // (columna UNIQUE), no solo dentro de esta campaña nueva: si ya es un
+      // lead conocido, no se crea una fila nueva, se vincula a esta campaña
+      // vía campana_leads.
+      const { data: leadsConTelegram } = await supabase
+        .from("leads")
+        .select("id, telegram_chat_id, opt_out")
+        .not("telegram_chat_id", "is", null);
+      const existingByTelegramId: Record<string, LeadExistentePorTelegram> = {};
+      for (const l of leadsConTelegram ?? []) {
+        existingByTelegramId[l.telegram_chat_id as string] = {
+          id: l.id,
+          optOut: l.opt_out,
+        };
+      }
+
+      const resultado = await parseLeadsExcel(file, undefined, existingByTelegramId);
       if (resultado.error) {
         setErrorArchivo(resultado.error);
       } else if (resultado.filas.length === 0) {
@@ -114,15 +135,17 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
     }
   }
 
-  const filasValidas = filas.filter((f) => f.estado !== "error");
+  const filasOk = filas.filter((f) => f.estado === "ok");
+  const filasVincular = filas.filter((f) => f.estado === "vincular");
   const filasInvalidas = filas.filter((f) => f.estado === "error");
   const filasDuplicadas = filas.filter((f) => f.estado === "duplicado");
+  const filasProcesables = filasOk.length + filasVincular.length;
 
   const puedeCrear =
     nombreCampana.trim().length > 0 &&
     mensaje.trim().length > 0 &&
     !parsing &&
-    filasValidas.length > 0;
+    filasProcesables > 0;
 
   async function crearCampana() {
     if (!archivo) return;
@@ -148,33 +171,77 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
       return;
     }
 
+    async function revertirCampana(mensajeError: string, detalle: unknown) {
+      console.error(mensajeError, detalle);
+      await supabase.from("campanas").delete().eq("id", campana!.id);
+      setSubmitting(false);
+      setOpen(false);
+      reset();
+      router.refresh();
+      toast.error(
+        `No se pudo crear la campaña: ${
+          detalle instanceof Error
+            ? detalle.message
+            : ((detalle as { message?: string })?.message ?? "error desconocido")
+        }`
+      );
+    }
+
     const leadsAInsertar: Database["public"]["Tables"]["leads"]["Insert"][] =
-      filasValidas.map((fila) => ({
+      filasOk.map((fila) => ({
         campana_id: campana.id,
         nombre: fila.nombre,
         empresa: fila.empresa,
         telefono: fila.telefono,
+        telegram_chat_id: fila.telegramId,
         estado: "sin_contactar",
         opt_out: false,
       }));
 
-    const { error: errorLeads } = await supabase
-      .from("leads")
-      .insert(leadsAInsertar);
+    let leadIdsNuevos: string[] = [];
+    if (leadsAInsertar.length > 0) {
+      const { data: leadsCreados, error: errorLeads } = await supabase
+        .from("leads")
+        .insert(leadsAInsertar)
+        .select("id");
+
+      if (errorLeads) {
+        // No dejar una campaña "borrador" huérfana con 0 leads: si la carga
+        // de leads falla, deshacemos la campaña que se acababa de crear.
+        await revertirCampana("Error cargando leads, se revierte la campaña:", errorLeads);
+        return;
+      }
+      leadIdsNuevos = (leadsCreados ?? []).map((l) => l.id);
+    }
+
+    const campanaLeadsAInsertar: Database["public"]["Tables"]["campana_leads"]["Insert"][] =
+      [
+        ...leadIdsNuevos.map((leadId) => ({ campana_id: campana.id, lead_id: leadId })),
+        ...filasVincular.map((fila) => ({
+          campana_id: campana.id,
+          lead_id: fila.existingLeadId!,
+        })),
+      ];
+
+    const { error: errorVinculos } = await supabase
+      .from("campana_leads")
+      .upsert(campanaLeadsAInsertar, { onConflict: "campana_id,lead_id", ignoreDuplicates: true });
+
+    if (errorVinculos) {
+      await revertirCampana("Error vinculando leads a la campaña, se revierte:", errorVinculos);
+      return;
+    }
 
     setSubmitting(false);
     setOpen(false);
     reset();
     router.refresh();
 
-    if (errorLeads) {
-      toast.error(
-        "La campaña se creó, pero hubo un problema cargando los leads. Revísala e intenta de nuevo."
-      );
-      return;
-    }
-
-    toast.success(`Campaña creada con ${leadsAInsertar.length} leads.`);
+    toast.success(
+      `Campaña creada con ${campanaLeadsAInsertar.length} leads` +
+        (filasVincular.length ? ` (${filasVincular.length} ya existían)` : "") +
+        "."
+    );
   }
 
   return (
@@ -245,7 +312,9 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
               La primera hoja debe tener las columnas{" "}
               <strong className="text-foreground">nombre</strong>,{" "}
               <strong className="text-foreground">telefono</strong> y,
-              opcionalmente, <strong className="text-foreground">empresa</strong>,
+              opcionalmente, <strong className="text-foreground">empresa</strong> y{" "}
+              <strong className="text-foreground">telegram_id</strong> (chat_id de
+              Telegram, si ya lo tienes — evita depender del link de invitación),
               en la primera fila.
             </p>
             <Input
@@ -273,12 +342,18 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 <span className="flex items-center gap-1 text-success">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {filasValidas.length} listos
+                  {filasOk.length} leads nuevos
                 </span>
+                {filasVincular.length > 0 && (
+                  <span className="flex items-center gap-1 text-primary">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {filasVincular.length} ya existían (se vincularán)
+                  </span>
+                )}
                 {filasDuplicadas.length > 0 && (
                   <span className="flex items-center gap-1 text-warning">
                     <AlertTriangle className="h-3.5 w-3.5" />
-                    {filasDuplicadas.length} con teléfono repetido
+                    {filasDuplicadas.length} duplicados en el archivo
                   </span>
                 )}
                 {filasInvalidas.length > 0 && (
@@ -303,6 +378,9 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
                         Teléfono
                       </th>
                       <th className="px-2.5 py-1.5 text-left font-medium">
+                        Telegram
+                      </th>
+                      <th className="px-2.5 py-1.5 text-left font-medium">
                         Estado
                       </th>
                     </tr>
@@ -321,9 +399,15 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
                           {fila.empresa || "—"}
                         </td>
                         <td className="px-2.5 py-1.5">{fila.telefono || "—"}</td>
+                        <td className="px-2.5 py-1.5 text-muted-foreground">
+                          {fila.telegramId || "—"}
+                        </td>
                         <td className="px-2.5 py-1.5">
                           {fila.estado === "ok" && (
                             <span className="text-success">Listo</span>
+                          )}
+                          {fila.estado === "vincular" && (
+                            <span className="text-primary">{fila.motivo}</span>
                           )}
                           {fila.estado === "duplicado" && (
                             <span className="text-warning">{fila.motivo}</span>
@@ -351,7 +435,7 @@ export function NuevaCampanaDialog({ userId }: { userId: string }) {
             {submitting
               ? "Creando…"
               : `Crear campaña${
-                  filasValidas.length ? ` (${filasValidas.length} leads)` : ""
+                  filasProcesables ? ` (${filasProcesables} leads)` : ""
                 }`}
           </Button>
         </DialogFooter>

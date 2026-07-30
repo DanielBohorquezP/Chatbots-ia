@@ -32,7 +32,7 @@ export default async function CampanasPage() {
     },
     { data: campanas },
     { data: profiles },
-    { data: leads },
+    { data: campanaLeads },
   ] = await Promise.all([
     supabase.auth.getUser(),
     supabase
@@ -42,7 +42,7 @@ export default async function CampanasPage() {
       )
       .order("creado_en", { ascending: false }),
     supabase.from("profiles").select("id, nombre"),
-    supabase.from("leads").select("campana_id, estado"),
+    supabase.from("campana_leads").select("campana_id, enviado"),
   ]);
 
   const nombrePorProfile = new Map(
@@ -51,15 +51,15 @@ export default async function CampanasPage() {
 
   const leadsPorCampana = new Map<string, number>();
   const pendientesPorCampana = new Map<string, number>();
-  for (const lead of leads ?? []) {
+  for (const vinculo of campanaLeads ?? []) {
     leadsPorCampana.set(
-      lead.campana_id,
-      (leadsPorCampana.get(lead.campana_id) ?? 0) + 1
+      vinculo.campana_id,
+      (leadsPorCampana.get(vinculo.campana_id) ?? 0) + 1
     );
-    if (lead.estado === "sin_contactar") {
+    if (!vinculo.enviado) {
       pendientesPorCampana.set(
-        lead.campana_id,
-        (pendientesPorCampana.get(lead.campana_id) ?? 0) + 1
+        vinculo.campana_id,
+        (pendientesPorCampana.get(vinculo.campana_id) ?? 0) + 1
       );
     }
   }

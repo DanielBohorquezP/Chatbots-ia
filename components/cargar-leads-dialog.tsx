@@ -24,7 +24,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { parseLeadsExcel, type FilaLead } from "@/lib/parse-leads-excel";
+import {
+  parseLeadsExcel,
+  type FilaLead,
+  type LeadExistentePorTelegram,
+} from "@/lib/parse-leads-excel";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { Database, EstadoCampana } from "@/lib/database.types";
@@ -38,6 +42,9 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
   const [open, setOpen] = useState(false);
   const [campanaId, setCampanaId] = useState("");
   const [existingPhones, setExistingPhones] = useState<string[]>([]);
+  const [existingByTelegramId, setExistingByTelegramId] = useState<
+    Record<string, LeadExistentePorTelegram>
+  >({});
   const [loadingPhones, setLoadingPhones] = useState(false);
   const [filas, setFilas] = useState<FilaLead[]>([]);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
@@ -57,6 +64,7 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
   function reset() {
     setCampanaId("");
     setExistingPhones([]);
+    setExistingByTelegramId({});
     setFilas([]);
     setErrorArchivo(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -70,16 +78,25 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
 
     if (!id) {
       setExistingPhones([]);
+      setExistingByTelegramId({});
       return;
     }
 
     setLoadingPhones(true);
     const supabase = createClient();
-    const { data } = await supabase
-      .from("leads")
-      .select("telefono")
-      .eq("campana_id", id);
-    setExistingPhones((data ?? []).map((l) => l.telefono));
+    const [{ data: leadsCampana }, { data: leadsConTelegram }] = await Promise.all([
+      // El teléfono solo se compara dentro de esta campaña (para no re-agregar
+      // dos veces al mismo número aquí); telegram_chat_id en cambio identifica
+      // a la persona en toda la tabla, así que se revisa contra todos los leads.
+      supabase.from("leads").select("telefono").eq("campana_id", id),
+      supabase.from("leads").select("id, telegram_chat_id, opt_out").not("telegram_chat_id", "is", null),
+    ]);
+    setExistingPhones((leadsCampana ?? []).map((l) => l.telefono));
+    const porTelegram: Record<string, LeadExistentePorTelegram> = {};
+    for (const l of leadsConTelegram ?? []) {
+      porTelegram[l.telegram_chat_id as string] = { id: l.id, optOut: l.opt_out };
+    }
+    setExistingByTelegramId(porTelegram);
     setLoadingPhones(false);
   }
 
@@ -92,7 +109,7 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
     setParsing(true);
 
     try {
-      const resultado = await parseLeadsExcel(file, existingPhones);
+      const resultado = await parseLeadsExcel(file, existingPhones, existingByTelegramId);
       if (resultado.error) {
         setErrorArchivo(resultado.error);
       } else if (resultado.filas.length === 0) {
@@ -110,13 +127,17 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
   }
 
   const filasAInsertar = filas.filter((f) => f.estado === "ok");
-  const filasOmitidas = filas.filter((f) => f.estado !== "ok");
+  const filasAVincular = filas.filter((f) => f.estado === "vincular");
+  const filasProcesables = filasAInsertar.length + filasAVincular.length;
+  const filasOmitidas = filas.filter(
+    (f) => f.estado !== "ok" && f.estado !== "vincular"
+  );
 
   const puedeCargar =
     campanaId.length > 0 &&
     !parsing &&
     !loadingPhones &&
-    filasAInsertar.length > 0;
+    filasProcesables > 0;
 
   async function cargarLeads() {
     if (!campanaId) return;
@@ -130,23 +151,56 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
         nombre: fila.nombre,
         empresa: fila.empresa,
         telefono: fila.telefono,
+        telegram_chat_id: fila.telegramId,
         estado: "sin_contactar",
         opt_out: false,
       }));
 
-    const { error } = await supabase.from("leads").insert(leadsAInsertar);
+    let leadIdsNuevos: string[] = [];
+    if (leadsAInsertar.length > 0) {
+      const { data: leadsCreados, error } = await supabase
+        .from("leads")
+        .insert(leadsAInsertar)
+        .select("id");
+
+      if (error) {
+        console.error("Error cargando leads:", error);
+        setSubmitting(false);
+        toast.error(`No se pudieron cargar los leads: ${error.message}`);
+        return;
+      }
+      leadIdsNuevos = (leadsCreados ?? []).map((l) => l.id);
+    }
+
+    const campanaLeadsAInsertar: Database["public"]["Tables"]["campana_leads"]["Insert"][] =
+      [
+        ...leadIdsNuevos.map((leadId) => ({ campana_id: campanaId, lead_id: leadId })),
+        ...filasAVincular.map((fila) => ({
+          campana_id: campanaId,
+          lead_id: fila.existingLeadId!,
+        })),
+      ];
+
+    const { error: errorVinculos } = await supabase
+      .from("campana_leads")
+      .upsert(campanaLeadsAInsertar, { onConflict: "campana_id,lead_id", ignoreDuplicates: true });
 
     setSubmitting(false);
 
-    if (error) {
-      toast.error("No se pudieron cargar los leads. Intenta de nuevo.");
+    if (errorVinculos) {
+      console.error("Error vinculando leads a la campaña:", errorVinculos);
+      toast.error(`Los leads nuevos se cargaron, pero fallaron los vínculos: ${errorVinculos.message}`);
       return;
     }
 
     setOpen(false);
     reset();
     router.refresh();
-    toast.success(`${leadsAInsertar.length} leads cargados.`);
+    toast.success(
+      `${campanaLeadsAInsertar.length} leads cargados` +
+        (filasAVincular.length ? ` (${filasAVincular.length} ya existían)` : "") +
+        "."
+    );
   }
 
   return (
@@ -204,7 +258,9 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
               La primera hoja debe tener las columnas{" "}
               <strong className="text-foreground">nombre</strong>,{" "}
               <strong className="text-foreground">telefono</strong> y,
-              opcionalmente, <strong className="text-foreground">empresa</strong>,
+              opcionalmente, <strong className="text-foreground">empresa</strong> y{" "}
+              <strong className="text-foreground">telegram_id</strong> (chat_id de
+              Telegram, si ya lo tienes — evita depender del link de invitación),
               en la primera fila.
             </p>
             <Input
@@ -239,8 +295,14 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 <span className="flex items-center gap-1 text-success">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {filasAInsertar.length} listos para cargar
+                  {filasAInsertar.length} leads nuevos
                 </span>
+                {filasAVincular.length > 0 && (
+                  <span className="flex items-center gap-1 text-primary">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {filasAVincular.length} ya existían (se vincularán)
+                  </span>
+                )}
                 {filasOmitidas.length > 0 && (
                   <span className="flex items-center gap-1 text-warning">
                     <AlertTriangle className="h-3.5 w-3.5" />
@@ -263,6 +325,9 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
                         Teléfono
                       </th>
                       <th className="px-2.5 py-1.5 text-left font-medium">
+                        Telegram
+                      </th>
+                      <th className="px-2.5 py-1.5 text-left font-medium">
                         Estado
                       </th>
                     </tr>
@@ -273,7 +338,7 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
                         key={i}
                         className={cn(
                           "border-t border-border",
-                          fila.estado !== "ok" && "bg-warning/5"
+                          fila.estado !== "ok" && fila.estado !== "vincular" && "bg-warning/5"
                         )}
                       >
                         <td className="px-2.5 py-1.5">{fila.nombre || "—"}</td>
@@ -281,9 +346,15 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
                           {fila.empresa || "—"}
                         </td>
                         <td className="px-2.5 py-1.5">{fila.telefono || "—"}</td>
+                        <td className="px-2.5 py-1.5 text-muted-foreground">
+                          {fila.telegramId || "—"}
+                        </td>
                         <td className="px-2.5 py-1.5">
                           {fila.estado === "ok" && (
                             <span className="text-success">Listo</span>
+                          )}
+                          {fila.estado === "vincular" && (
+                            <span className="text-primary">{fila.motivo}</span>
                           )}
                           {fila.estado === "duplicado" && (
                             <span className="text-warning">{fila.motivo}</span>
@@ -310,9 +381,7 @@ export function CargarLeadsDialog({ campanas }: { campanas: CampanaOpcion[] }) {
           <Button onClick={cargarLeads} disabled={!puedeCargar || submitting}>
             {submitting
               ? "Cargando…"
-              : `Cargar leads${
-                  filasAInsertar.length ? ` (${filasAInsertar.length})` : ""
-                }`}
+              : `Cargar leads${filasProcesables ? ` (${filasProcesables})` : ""}`}
           </Button>
         </DialogFooter>
       </DialogContent>

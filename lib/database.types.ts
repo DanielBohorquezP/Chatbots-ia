@@ -104,6 +104,39 @@ export interface Database {
           },
         ];
       };
+      campana_leads: {
+        Row: {
+          campana_id: string;
+          lead_id: string;
+          enviado: boolean;
+          enviado_en: string | null;
+          agregado_en: string;
+        };
+        Insert: {
+          campana_id: string;
+          lead_id: string;
+          enviado?: boolean;
+          enviado_en?: string | null;
+          agregado_en?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["campana_leads"]["Insert"]>;
+        Relationships: [
+          {
+            foreignKeyName: "campana_leads_campana_id_fkey";
+            columns: ["campana_id"];
+            isOneToOne: false;
+            referencedRelation: "campanas";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "campana_leads_lead_id_fkey";
+            columns: ["lead_id"];
+            isOneToOne: false;
+            referencedRelation: "leads";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       mensajes: {
         Row: {
           id: string;

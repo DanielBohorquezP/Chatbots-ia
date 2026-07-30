@@ -52,22 +52,65 @@ export function LanzarCampanaButton({
       return;
     }
 
-    const { data: leadsActualizados, error: errorLeads } = await supabase
-      .from("leads")
-      .update({ estado: "contactado" })
+    // Un lead puede estar en varias campañas, así que "pendiente" vive en
+    // campana_leads (por campaña), no en leads.estado (que es el estado
+    // global de la conversación de esa persona con el bot).
+    const { data: pendientes, error: errorPendientes } = await supabase
+      .from("campana_leads")
+      .select("lead_id")
       .eq("campana_id", campanaId)
-      .eq("estado", "sin_contactar")
-      .select("id, nombre, telefono");
+      .eq("enviado", false);
 
-    setSubmitting(false);
-    router.refresh();
-
-    if (errorLeads) {
+    if (errorPendientes) {
+      setSubmitting(false);
+      setOpen(false);
+      router.refresh();
       toast.error(
         "La campaña quedó activa, pero hubo un problema actualizando los leads."
       );
-      setOpen(false);
       return;
+    }
+
+    const leadIds = (pendientes ?? []).map((p) => p.lead_id);
+    let leadsActualizados: LeadContactado[] | null = null;
+
+    if (leadIds.length > 0) {
+      const [{ error: errorCampanaLeads }, { error: errorLeads }, { data: leadsData, error: errorSelect }] =
+        await Promise.all([
+          supabase
+            .from("campana_leads")
+            .update({ enviado: true, enviado_en: new Date().toISOString() })
+            .eq("campana_id", campanaId)
+            .eq("enviado", false),
+          // Solo sube de "sin_contactar" a "contactado" el estado global del
+          // lead; si ya venía más avanzado por otra campaña/conversación, no
+          // se toca.
+          supabase
+            .from("leads")
+            .update({ estado: "contactado" })
+            .in("id", leadIds)
+            .eq("estado", "sin_contactar"),
+          // Se trae aparte (no del update de arriba) porque ese update solo
+          // afecta a los leads que seguían en "sin_contactar": un lead ya
+          // contactado por otra campaña también necesita su link acá.
+          supabase.from("leads").select("id, nombre, telefono").in("id", leadIds),
+        ]);
+
+      setSubmitting(false);
+      router.refresh();
+
+      if (errorCampanaLeads || errorLeads || errorSelect) {
+        toast.error(
+          "La campaña quedó activa, pero hubo un problema actualizando los leads."
+        );
+        setOpen(false);
+        return;
+      }
+
+      leadsActualizados = leadsData;
+    } else {
+      setSubmitting(false);
+      router.refresh();
     }
 
     toast.success(`"${campanaNombre}" está activa.`);

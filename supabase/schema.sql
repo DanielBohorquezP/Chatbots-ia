@@ -70,7 +70,9 @@ create table leads (
     )),
   opt_out boolean not null default false,
   resumen_conversacion text,
-  telegram_chat_id text unique,
+  -- Sin unique: un mismo chat_id puede tener varios leads (uno por campaña,
+  -- ver 5b. CAMPANA_LEADS y el organico del bot en `bohorquez`).
+  telegram_chat_id text,
   creado_en timestamptz not null default now(),
   actualizado_en timestamptz not null default now()
 );
@@ -112,7 +114,9 @@ create index idx_mensajes_lead on mensajes (lead_id, enviado_en);
 -- ---------------------------------------------------------
 create table citas (
   id uuid primary key default gen_random_uuid(),
-  lead_id uuid not null unique references leads(id) on delete cascade,
+  -- Sin unique: un lead puede tener varias citas activas a la vez
+  -- (multi-cita, ver `registrar_cita`/`getCitasActivasPorChatId` en el bot).
+  lead_id uuid not null references leads(id) on delete cascade,
   fecha_hora timestamptz,
   link_calendly text,
   nombre_contacto text,
@@ -121,6 +125,27 @@ create table citas (
     check (estado in ('agendada', 'cancelada', 'completada')),
   creado_en timestamptz not null default now()
 );
+
+
+-- ---------------------------------------------------------
+-- 5b. CAMPANA_LEADS (relación muchos-a-muchos)
+-- Un lead (persona) es una sola fila en `leads` para siempre (identidad
+-- única por telegram_chat_id/conversación), pero puede haber sido incluido
+-- en varias campañas de outreach a lo largo del tiempo. `leads.campana_id`
+-- se conserva como "campaña de origen" (la primera vez que apareció), y
+-- esta tabla es la fuente de verdad de en qué campañas está inscrito.
+-- ---------------------------------------------------------
+create table campana_leads (
+  campana_id uuid not null references campanas(id) on delete cascade,
+  lead_id uuid not null references leads(id) on delete cascade,
+  enviado boolean not null default false,
+  enviado_en timestamptz,
+  agregado_en timestamptz not null default now(),
+  primary key (campana_id, lead_id)
+);
+
+create index idx_campana_leads_lead on campana_leads (lead_id);
+create index idx_campana_leads_campana on campana_leads (campana_id);
 
 
 -- ---------------------------------------------------------
@@ -133,6 +158,7 @@ alter table campanas enable row level security;
 alter table leads enable row level security;
 alter table mensajes enable row level security;
 alter table citas enable row level security;
+alter table campana_leads enable row level security;
 
 create policy "Usuarios autenticados ven profiles"
   on profiles for select using (auth.role() = 'authenticated');
@@ -149,6 +175,9 @@ create policy "Usuarios autenticados manejan mensajes"
 create policy "Usuarios autenticados manejan citas"
   on citas for all using (auth.role() = 'authenticated');
 
+create policy "Usuarios autenticados manejan campana_leads"
+  on campana_leads for all using (auth.role() = 'authenticated');
+
 -- Nota: el servicio del bot debe conectarse con la service_role key
 -- de Supabase, que ignora RLS - así no depende de estas políticas
 -- para escribir mensajes/estados.
@@ -160,14 +189,37 @@ create policy "Usuarios autenticados manejan citas"
 alter publication supabase_realtime add table leads;
 alter publication supabase_realtime add table mensajes;
 alter publication supabase_realtime add table citas;
+alter publication supabase_realtime add table campana_leads;
 
 
 -- ---------------------------------------------------------
--- 8. MIGRACIÓN — columnas de integración con el chatbot de Telegram
+-- 8. BACKFILL
+-- Solo aplica si ya tenías leads antes de crear campana_leads: los vincula
+-- a su campaña de origen (leads.campana_id) para no perder ese historial.
+-- Es seguro correrlo de nuevo (on conflict do nothing).
+-- ---------------------------------------------------------
+insert into campana_leads (campana_id, lead_id, enviado, enviado_en, agregado_en)
+select
+  campana_id,
+  id,
+  (estado <> 'sin_contactar'),
+  case when estado <> 'sin_contactar' then actualizado_en else null end,
+  creado_en
+from leads
+on conflict (campana_id, lead_id) do nothing;
+
+
+-- ---------------------------------------------------------
+-- 9. MIGRACIÓN — columnas de integración con el chatbot de Telegram
 -- Correr solo esto si la base de datos ya existe (no recrear las
 -- tablas de arriba). El bot ya escribe/lee estas columnas en
 -- producción; este bloque solo las deja documentadas en schema.sql.
+--
+-- Sin unique en telegram_chat_id/citas.lead_id: el bot soporta que un lead
+-- esté en varias campañas y tenga varias citas activas a la vez (ver
+-- 2026-07-29_multi_campana_multi_cita.sql para la migración de una base
+-- que ya tenía esas constraints).
 -- ---------------------------------------------------------
-alter table leads add column if not exists telegram_chat_id text unique;
+alter table leads add column if not exists telegram_chat_id text;
 alter table citas add column if not exists nombre_contacto text;
 alter table citas add column if not exists google_event_id text;

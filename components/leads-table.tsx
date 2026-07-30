@@ -42,6 +42,11 @@ type LeadRow = Pick<
 
 type CampanaRow = { id: string; nombre: string; creado_en: string; estado: EstadoCampana };
 
+type CampanaLeadRow = Pick<
+  Database["public"]["Tables"]["campana_leads"]["Row"],
+  "campana_id" | "lead_id"
+>;
+
 type CampoFecha = "creado_lead" | "campana_creada" | "cita";
 
 const CAMPO_FECHA_LABELS: Record<CampoFecha, string> = {
@@ -82,9 +87,11 @@ function finDelDia(fecha: string) {
 export function LeadsTable({
   leads,
   campanas,
+  campanaLeads,
 }: {
   leads: LeadRow[];
   campanas: CampanaRow[];
+  campanaLeads: CampanaLeadRow[];
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState<string>("todos");
@@ -100,6 +107,23 @@ export function LeadsTable({
       ),
     [campanas]
   );
+
+  // Un lead puede estar vinculado a varias campañas (campana_leads); si por
+  // alguna razón no tiene ningún vínculo todavía, mostramos su campaña de
+  // origen (leads.campana_id) como fallback.
+  const campanaIdsPorLead = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const vinculo of campanaLeads) {
+      const actuales = map.get(vinculo.lead_id) ?? [];
+      actuales.push(vinculo.campana_id);
+      map.set(vinculo.lead_id, actuales);
+    }
+    return map;
+  }, [campanaLeads]);
+
+  function campanasDeLead(lead: LeadRow): string[] {
+    return campanaIdsPorLead.get(lead.id) ?? [lead.campana_id];
+  }
 
   const campoFechaSelectItems = useMemo<Record<string, string>>(
     () => CAMPO_FECHA_LABELS,
@@ -131,8 +155,9 @@ export function LeadsTable({
       if (estadoFiltro !== "todos" && lead.estado !== estadoFiltro) {
         return false;
       }
-      if (campanaFiltro !== "todas" && lead.campana_id !== campanaFiltro) {
-        return false;
+      if (campanaFiltro !== "todas") {
+        const campanasLead = campanaIdsPorLead.get(lead.id) ?? [lead.campana_id];
+        if (!campanasLead.includes(campanaFiltro)) return false;
       }
 
       if (desdeMs !== null || hastaMs !== null) {
@@ -166,7 +191,14 @@ export function LeadsTable({
     fechaDesde,
     fechaHasta,
     campanaPorId,
+    campanaIdsPorLead,
   ]);
+
+  function nombresCampanas(lead: LeadRow) {
+    return campanasDeLead(lead)
+      .map((id) => campanaPorId.get(id)?.nombre)
+      .filter((nombre): nombre is string => Boolean(nombre));
+  }
 
   function exportarExcel() {
     const filas = leadsFiltrados.map((lead) => ({
@@ -174,7 +206,7 @@ export function LeadsTable({
       Empresa: lead.empresa ?? "",
       Teléfono: lead.telefono,
       Estado: ESTADO_CONFIG[lead.estado].label,
-      Campaña: campanaPorId.get(lead.campana_id)?.nombre ?? "",
+      Campaña: nombresCampanas(lead).join(", "),
       "Fecha de creación del lead": formatFecha(lead.creado_en),
       "Fecha de la cita": formatFecha(lead.cita_fecha_hora),
       Actualizado: formatFecha(lead.actualizado_en),
@@ -343,10 +375,23 @@ export function LeadsTable({
                       {lead.telefono}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {campanaPorId.get(lead.campana_id)?.nombre ?? "—"}
+                      {nombresCampanas(lead).length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {nombresCampanas(lead).map((nombre) => (
+                            <span
+                              key={nombre}
+                              className="rounded-full bg-muted px-2 py-0.5 text-xs"
+                            >
+                              {nombre}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
                       {campanaPorId.get(lead.campana_id) && (
                         <p className="mt-0.5 text-xs tabular-nums text-muted-foreground/70">
-                          {formatFechaCorta(
+                          Origen: {formatFechaCorta(
                             campanaPorId.get(lead.campana_id)!.creado_en
                           )}
                         </p>
