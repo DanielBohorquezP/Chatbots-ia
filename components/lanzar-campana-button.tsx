@@ -73,47 +73,76 @@ export function LanzarCampanaButton({
 
     const leadIds = (pendientes ?? []).map((p) => p.lead_id);
     let leadsActualizados: LeadContactado[] | null = null;
+    let enviadosAuto = 0;
 
     if (leadIds.length > 0) {
-      const [{ error: errorCampanaLeads }, { error: errorLeads }, { data: leadsData, error: errorSelect }] =
-        await Promise.all([
-          supabase
-            .from("campana_leads")
-            .update({ enviado: true, enviado_en: new Date().toISOString() })
-            .eq("campana_id", campanaId)
-            .eq("enviado", false),
-          // Solo sube de "sin_contactar" a "contactado" el estado global del
-          // lead; si ya venía más avanzado por otra campaña/conversación, no
-          // se toca.
-          supabase
-            .from("leads")
-            .update({ estado: "contactado" })
-            .in("id", leadIds)
-            .eq("estado", "sin_contactar"),
-          // Se trae aparte (no del update de arriba) porque ese update solo
-          // afecta a los leads que seguían en "sin_contactar": un lead ya
-          // contactado por otra campaña también necesita su link acá.
-          supabase.from("leads").select("id, nombre, telefono").in("id", leadIds),
-        ]);
-
-      setSubmitting(false);
-      router.refresh();
-
-      if (errorCampanaLeads || errorLeads || errorSelect) {
-        toast.error(
-          "La campaña quedó activa, pero hubo un problema actualizando los leads."
-        );
-        setOpen(false);
-        return;
+      // Leads que ya iniciaron conversación antes (tienen telegram_chat_id):
+      // el bot les manda la plantilla real directo, sin deep link. Esta
+      // llamada puede fallar (bot apagado, túnel caído) sin frenar el resto
+      // del flujo — esos leads simplemente caen al camino del link manual.
+      let enviadosLeadIds: string[] = [];
+      try {
+        const res = await fetch("/api/lanzar-campana", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ campanaId }),
+        });
+        const data = await res.json();
+        enviadosLeadIds = data?.enviadosLeadIds ?? [];
+        enviadosAuto = enviadosLeadIds.length;
+      } catch (err) {
+        console.error("Error llamando a /api/lanzar-campana:", err);
       }
 
-      leadsActualizados = leadsData;
+      const leadIdsRestantes = leadIds.filter((id) => !enviadosLeadIds.includes(id));
+
+      if (leadIdsRestantes.length > 0) {
+        const [{ error: errorCampanaLeads }, { error: errorLeads }, { data: leadsData, error: errorSelect }] =
+          await Promise.all([
+            supabase
+              .from("campana_leads")
+              .update({ enviado: true, enviado_en: new Date().toISOString() })
+              .eq("campana_id", campanaId)
+              .eq("enviado", false),
+            // Solo sube de "sin_contactar" a "contactado" el estado global del
+            // lead; si ya venía más avanzado por otra campaña/conversación, no
+            // se toca.
+            supabase
+              .from("leads")
+              .update({ estado: "contactado" })
+              .in("id", leadIdsRestantes)
+              .eq("estado", "sin_contactar"),
+            // Se trae aparte (no del update de arriba) porque ese update solo
+            // afecta a los leads que seguían en "sin_contactar": un lead ya
+            // contactado por otra campaña también necesita su link acá.
+            supabase.from("leads").select("id, nombre, telefono").in("id", leadIdsRestantes),
+          ]);
+
+        setSubmitting(false);
+        router.refresh();
+
+        if (errorCampanaLeads || errorLeads || errorSelect) {
+          toast.error(
+            "La campaña quedó activa, pero hubo un problema actualizando los leads."
+          );
+          setOpen(false);
+          return;
+        }
+
+        leadsActualizados = leadsData;
+      } else {
+        setSubmitting(false);
+        router.refresh();
+      }
     } else {
       setSubmitting(false);
       router.refresh();
     }
 
-    toast.success(`"${campanaNombre}" está activa.`);
+    toast.success(
+      `"${campanaNombre}" está activa.` +
+        (enviadosAuto > 0 ? ` ${enviadosAuto} mensajes enviados automáticamente.` : "")
+    );
 
     if (leadsActualizados && leadsActualizados.length > 0) {
       setLeadsContactados(leadsActualizados);
